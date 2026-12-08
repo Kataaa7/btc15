@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BTC 15m Market Intelligence</title>
+<style>
+:root{--bg:#0a0f14;--p:#101922;--l:#1d2b38;--t:#dbe7f0;--m:#7e93a5;--g:#22c55e;--r:#ef4444;--y:#eab308}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:14px/1.45 ui-sans-serif,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1180px;margin:0 auto;padding:12px}
+.bar{display:flex;gap:16px;flex-wrap:wrap;align-items:baseline;justify-content:space-between}
+.grid{display:grid;gap:10px;margin-top:10px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.p{background:var(--p);border:1px solid var(--l);border-radius:8px;padding:12px}
+h2{margin:0 0 8px;font-size:12px;color:var(--m);font-weight:600;letter-spacing:.04em}
+.big{font-size:34px;font-weight:700}.k{color:var(--m);font-size:12px}.up{color:var(--g)}.dn{color:var(--r)}.un{color:var(--y)}
+.st{font-size:22px;font-weight:800;padding:8px 12px;border-radius:6px;border:2px solid var(--m);display:inline-block}
+.st.UP{color:var(--g);border-color:var(--g)}.st.DOWN{color:var(--r);border-color:var(--r)}.st.NO,.st.HIGH{color:var(--y);border-color:var(--y)}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:4px 3px;border-bottom:1px solid var(--l);text-align:left}th{color:var(--m);font-weight:500}
+.row{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px solid var(--l)}
+.bar2{height:10px;background:var(--r);border-radius:5px;overflow:hidden;position:relative;margin:8px 0}.bar2 i{display:block;height:100%;background:var(--g)}
+.bar2 b{position:absolute;top:-3px;width:2px;height:16px;background:#fff}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;background:var(--r)}.dot.ok{background:var(--g)}.dot.w{background:var(--y)}
+#alert{display:none;background:#3b1212;border:1px solid var(--r);color:#fecaca;padding:8px 12px;border-radius:6px;margin-top:10px}
+button{background:var(--l);color:var(--t);border:1px solid #2c4156;border-radius:6px;padding:6px 12px;cursor:pointer}
+svg{width:100%;height:auto;display:block}.note{color:var(--m);font-size:12px;margin-top:8px}ul{margin:6px 0 0;padding-left:18px}
+</style></head><body><main>
+<div class="bar"><div><span class="big" id="spot">—</span> <span class="k" id="chg"></span></div>
+<div class="k" id="ts">connecting…</div><button onclick="location='/api/report.pdf'">Export PDF</button></div>
+<div id="alert"></div>
+
+<div class="grid">
+ <div class="p"><h2>CURRENT 15-MINUTE MARKET</h2>
+  <div class="row"><span>Market</span><b id="tkr">—</b></div><div class="row"><span>Target (strike)</span><b id="K">—</b></div>
+  <div class="row"><span>Distance</span><b id="dist">—</b></div><div class="row"><span>Time remaining</span><b id="tau" style="font-size:20px">—</b></div>
+  <div class="row"><span>Yes bid / ask</span><b id="quote">—</b></div><div class="row"><span>Volume / liquidity</span><b id="vol">—</b></div>
+  <div class="row"><span>Current candle (1m)</span><b id="candle">—</b></div>
+  <div class="note">Settles on a 60-second average of the CF Benchmarks index; our price is a Coinbase/Kraken proxy.</div></div>
+
+ <div class="p"><h2>MODEL ESTIMATE (not a market price)</h2>
+  <div style="display:flex;justify-content:space-between"><div><div class="k">P(UP)</div><div class="big up" id="pu">—</div></div><div style="text-align:right"><div class="k">P(DOWN)</div><div class="big dn" id="pd">—</div></div></div>
+  <div class="bar2"><i id="pbar" style="width:50%"></i><b id="pmk" style="left:50%;display:none"></b></div>
+  <div class="k" id="pmt">white tick = market-implied UP probability</div>
+  <div class="row"><span>Reliability of estimate</span><b id="conf">—</b></div><div class="row"><span>Risk grade</span><b id="grade">—</b></div>
+  <div class="row"><span>Edge if buying UP / DOWN (after fees)</span><b id="edge">—</b></div>
+  <div class="note">Reliability is how trustworthy the estimate is (data, volatility, indicator agreement). It is not a probability of winning.</div></div>
+
+ <div class="p"><h2>MARKET STATUS</h2><div class="st NO" id="status">—</div><ul id="reasons"></ul><div id="trade" class="note"></div></div>
+</div>
+
+<div class="grid">
+ <div class="p"><h2>PRICE (last 90 minutes) vs STRIKE</h2><svg id="chart" viewBox="0 0 600 180"></svg></div>
+ <div class="p"><h2>SHORT-TERM INDICATORS</h2><table id="ind"></table></div>
+ <div class="p"><h2>SHORT vs LONG-TERM TREND</h2><table id="trend"></table><div class="row"><span>Agreement</span><b id="agree">—</b></div></div>
+</div>
+
+<div class="grid">
+ <div class="p"><h2>PAPER TRADING (hypothetical, no real orders)</h2><div id="pstats" class="k">No settled markets yet.</div>
+  <div style="overflow-x:auto"><table><thead><tr><th>Market</th><th>Grade</th><th>Side</th><th>Entry</th><th>P(UP)</th><th>Result</th><th>P&amp;L</th><th>Src</th></tr></thead><tbody id="recent"></tbody></table></div></div>
+ <div class="p"><h2>CALIBRATION (predicted vs actual UP rate)</h2><svg id="cal" viewBox="0 0 300 200"></svg><div class="note" id="calnote"></div></div>
+ <div class="p"><h2>DATA FEEDS (source · age)</h2><div id="health"></div><div class="note" id="disc"></div></div>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const f=(x,d=2)=>x==null?'n/a':(+x).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}),pc=x=>x==null?'n/a':(x*100).toFixed(1)+'%',cl=x=>x>0?'up':x<0?'dn':'';
+let last=0;
+function render(a){
+ last=Date.now();$('ts').textContent='server time '+new Date(a.ts*1000).toLocaleTimeString()+' · received '+new Date().toLocaleTimeString();
+ const m=a.market||{};$('tkr').textContent=m.ticker||'none';$('K').textContent=m.strike?'$'+f(m.strike):'n/a';
+ $('quote').textContent=(m.yes_bid!=null?m.yes_bid.toFixed(2):'n/a')+' / '+(m.yes_ask!=null?m.yes_ask.toFixed(2):'n/a');$('vol').textContent=(m.volume??'n/a')+' / '+(m.liquidity??'n/a');
+ const c=a.candle;$('candle').textContent=c?`O ${f(c.o,0)} H ${f(c.h,0)} L ${f(c.l,0)} C ${f(c.c,0)}`:'n/a';
+ $('health').innerHTML=Object.entries(a.health||{}).map(([k,v])=>`<div class="row"><span><span class="dot ${v.age==null?'':v.age<10||k.startsWith('candles')&&v.age<4000?'ok':'w'}"></span>${k}</span><span class="k">${v.age==null?'never received':v.age.toFixed(1)+'s ago'}${v.error?' · '+esc(v.error):''}</span></div>`).join('')+Object.entries(a.sources||{}).map(([k,v])=>`<div class="k">${esc(k)}: ${esc(v)}</div>`).join('');
+ $('disc').textContent=a.disclaimer||'';
+ const al=$('alert');
+ if(!a.valid){al.style.display='block';al.textContent='No estimate: '+(a.reasons||[]).join(' ');['spot','pu','pd'].forEach(i=>{if(!a.spot)$(i).textContent='—'});$('status').textContent='HIGH UNCERTAINTY';$('status').className='st HIGH';$('reasons').innerHTML=(a.reasons||[]).map(r=>`<li>${esc(r)}</li>`).join('');return}
+ al.style.display=(a.warnings&&a.warnings.length)?'block':'none';al.textContent=(a.warnings||[]).join(' ');
+ $('spot').textContent='$'+f(a.spot);$('chg').innerHTML=Object.entries(a.changes||{}).map(([k,v])=>`${k} <span class="${cl(v.pct)}">${v.pct>=0?'+':''}${v.pct.toFixed(3)}%</span>`).join(' · ');
+ $('dist').innerHTML=`<span class="${cl(a.dist)}">${a.dist>=0?'+':'−'}$${f(Math.abs(a.dist))}</span>`;
+ const t=Math.max(0,a.tau);$('tau').textContent=Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
+ $('pu').textContent=pc(a.p_up);$('pd').textContent=pc(a.p_down);$('pbar').style.width=pc(a.p_up);
+ if(a.p_mkt!=null){$('pmk').style.display='';$('pmk').style.left=pc(a.p_mkt)}else $('pmk').style.display='none';
+ $('conf').textContent=a.confidence;$('grade').textContent=a.grade.letter+' ('+a.grade.pts+' risk pts)';
+ $('edge').textContent=['UP','DOWN'].map(s=>a.sides[s]?((a.sides[s].edge*100).toFixed(1)+'¢'):'n/a').join(' / ');
+ const k=a.status.split(' ')[0];$('status').textContent=a.status;$('status').className='st '+k;
+ $('reasons').innerHTML=a.reasons.map(r=>`<li>${esc(r)}</li>`).join('')+a.grade.factors.filter(x=>x.pts).map(x=>`<li class="un">risk +${x.pts}: ${esc(x.why)}</li>`).join('');
+ $('trade').textContent=a.trade?`Paper trade eligible: ${a.trade.side} at ${a.trade.price.toFixed(2)}, edge ${(a.trade.edge*100).toFixed(1)}¢ after fees. Recorded once at ~7 min left.`:'No paper trade: needs a bias, medium/high reliability, grade A/B and a fee-adjusted edge.';
+ const I=a.indicators;$('ind').innerHTML=Object.entries(I.components).map(([k,v])=>`<tr><td>${k}</td><td class="${cl(v)}">${v>=0?'+':''}${v.toFixed(2)}</td></tr>`).join('')+
+  `<tr><td>RSI(14)</td><td>${I.rsi==null?'n/a':I.rsi.toFixed(1)}</td></tr><tr><td>MACD hist</td><td>${I.macd?I.macd[2].toFixed(2):'n/a'}</td></tr><tr><td>Bollinger %B</td><td>${I.bollinger?I.bollinger[3].toFixed(2):'n/a'}</td></tr><tr><td>Indicator agreement</td><td>${(I.agreement*100).toFixed(0)}%</td></tr><tr><td>Volatility</td><td>${(a.sig_min*100).toFixed(3)}%/min (${a.vol_ratio.toFixed(2)}x norm)</td></tr>`;
+ $('trend').innerHTML=Object.entries(a.trends).map(([k,v])=>`<tr><td>${k}</td><td class="${v==null?'':cl(v)}">${v==null?'n/a':(v>=0?'+':'')+v.toFixed(2)+(v>.15?' up':v<-.15?' down':' flat')}</td></tr>`).join('');
+ $('agree').innerHTML=`<span class="${a.trend_agreement==='CONFLICT'?'un':''}">${a.trend_agreement}</span>`;
+ // chart
+ const ch=a.chart||[],K=a.strike;if(ch.length>2){const lo=Math.min(...ch,K),hi=Math.max(...ch,K),pd=(hi-lo)*.1||5,X=i=>10+i/(ch.length-1)*580,Y=v=>170-(v-lo+pd)/(hi-lo+2*pd)*160;
+  $('chart').innerHTML=`<line x1="10" x2="590" y1="${Y(K)}" y2="${Y(K)}" stroke="var(--y)" stroke-dasharray="5 4"/><text x="12" y="${Y(K)-4}" fill="var(--y)" font-size="11">strike ${f(K,0)}</text><path d="${ch.map((v,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1)).join('')}" fill="none" stroke="${a.spot>=K?'var(--g)':'var(--r)'}" stroke-width="2"/>`}
+}
+function renderPaper(a){const P=a.paper||{};
+ $('recent').innerHTML=(a.recent||[]).map(r=>`<tr><td>${esc(r.ticker.slice(-12))}</td><td>${r.grade}</td><td>${r.side||'—'}</td><td>${r.entry?r.entry.toFixed(2):'—'}</td><td>${pc(r.p_up)}</td><td>${r.outcome==null?'pending':r.outcome?'UP':'DOWN'}</td><td class="${cl(r.pnl)}">${r.pnl==null?'':f(r.pnl)}</td><td>${r.source||''}</td></tr>`).join('');
+ if(P.n){const T=P.trades;$('pstats').innerHTML=`${P.n} settled markets · Brier ${P.brier.toFixed(4)} (coin flip ${P.brier_coin.toFixed(4)}) · lean accuracy ${pc(P.lean_accuracy)}<br>Paper trades ${T.n} · win rate ${T.n?pc(T.wins/T.n):'n/a'} · P&L $${f(T.pnl)} · ROI ${T.roi==null?'n/a':(T.roi*100).toFixed(1)+'%'}<br>By confidence: ${esc(JSON.stringify(P.by_confidence))}<br>By volatility: ${esc(JSON.stringify(P.by_volatility))}<br>By grade: ${esc(JSON.stringify(P.by_grade))}`;
+  const cal=P.calibration||[];$('cal').innerHTML=`<line x1="20" y1="180" x2="280" y2="20" stroke="var(--l)"/>`+cal.map(c=>`<circle cx="${20+c.pred*260}" cy="${180-c.actual*160}" r="${3+Math.min(8,c.n/20)}" fill="var(--y)"/>`).join('');
+  $('calnote').textContent='On the diagonal = well calibrated. Small samples are noisy. Backtested/paper results do not prove future accuracy.'}}
+let timer=setInterval(()=>{const s=(Date.now()-last)/1000;if(last&&s>5){$('alert').style.display='block';$('alert').textContent=`Connection to server lost or data stale (${s.toFixed(0)}s since last update). Do not rely on the numbers shown.`}},1000);
+let ws_ok=false,pollTimer=null;
+function note(t){const al=$('alert');al.style.display='block';al.textContent=t}
+async function poll(){try{const r=await fetch('/api/state');if(!r.ok)throw new Error('server returned '+r.status);const a=await r.json();render(a);renderPaper(a)}catch(e){$('ts').textContent='cannot reach server: '+e.message}}
+function startPolling(){if(!pollTimer){poll();pollTimer=setInterval(poll,2000)}}
+function connect(){
+ if(location.protocol==='file:'){note('This page was opened as a local file, so it has no server to talk to. Open your server web address (for example https://your-app.onrender.com) in Safari instead.');$('ts').textContent='not connected to a server';return}
+ try{
+  const ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws');
+  ws.onopen=()=>{ws_ok=true;ws.send('hi');if(pollTimer){clearInterval(pollTimer);pollTimer=null}};
+  ws.onmessage=e=>{const a=JSON.parse(e.data);render(a);renderPaper(a)};
+  ws.onerror=()=>{if(!ws_ok)startPolling()};
+  ws.onclose=()=>{ws_ok=false;startPolling();setTimeout(connect,5000)};
+ }catch(e){startPolling()}
+}
+window.onerror=(m)=>{$('ts').textContent='page error: '+m};
+connect();
+</script></body></html>
