@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BTC 15m Market Intelligence</title>
+<style>
+:root{--bg:#0a0f14;--p:#101922;--l:#1d2b38;--t:#dbe7f0;--m:#7e93a5;--g:#22c55e;--r:#ef4444;--y:#eab308}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:14px/1.45 ui-sans-serif,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1180px;margin:0 auto;padding:12px}
+.bar{display:flex;gap:16px;flex-wrap:wrap;align-items:baseline;justify-content:space-between}
+.grid{display:grid;gap:10px;margin-top:10px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.p{background:var(--p);border:1px solid var(--l);border-radius:8px;padding:12px}
+h2{margin:0 0 8px;font-size:12px;color:var(--m);font-weight:600;letter-spacing:.04em}
+.big{font-size:34px;font-weight:700}.k{color:var(--m);font-size:12px}.up{color:var(--g)}.dn{color:var(--r)}.un{color:var(--y)}
+.st{font-size:22px;font-weight:800;padding:8px 12px;border-radius:6px;border:2px solid var(--m);display:inline-block}
+.st.UP{color:var(--g);border-color:var(--g)}.st.DOWN{color:var(--r);border-color:var(--r)}.st.NO,.st.HIGH{color:var(--y);border-color:var(--y)}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:4px 3px;border-bottom:1px solid var(--l);text-align:left}th{color:var(--m);font-weight:500}
+.row{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px solid var(--l)}
+.bar2{height:10px;background:var(--r);border-radius:5px;overflow:hidden;position:relative;margin:8px 0}.bar2 i{display:block;height:100%;background:var(--g)}
+.bar2 b{position:absolute;top:-3px;width:2px;height:16px;background:#fff}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;background:var(--r)}.dot.ok{background:var(--g)}.dot.w{background:var(--y)}
+#alert{display:none;background:#3b1212;border:1px solid var(--r);color:#fecaca;padding:8px 12px;border-radius:6px;margin-top:10px}
+button{background:var(--l);color:var(--t);border:1px solid #2c4156;border-radius:6px;padding:6px 12px;cursor:pointer}
+svg{width:100%;height:auto;display:block}.note{color:var(--m);font-size:12px;margin-top:8px}ul{margin:6px 0 0;padding-left:18px}
+@media print{:root{--bg:#fff;--p:#fff;--l:#ccc;--t:#000;--m:#444}button{display:none}}
+input{width:100%;padding:8px;border:1px solid var(--l);border-radius:6px;background:var(--bg);color:var(--t);font:inherit}label{display:block;font-size:12px;color:var(--m);margin-top:8px}
+</style></head><body><main>
+<div class="bar"><div><span class="big" id="spot">—</span> <span class="k" id="chg"></span></div>
+<div class="k" id="ts">connecting…</div><button onclick="window.print()">Save as PDF</button></div>
+<div id="alert"></div>
+
+<div class="grid">
+ <div class="p"><h2>CURRENT 15-MINUTE MARKET</h2>
+  <div class="row"><span>Market</span><b id="tkr">—</b></div><div class="row"><span>Target (strike)</span><b id="K">—</b></div>
+  <div class="row"><span>Distance</span><b id="dist">—</b></div><div class="row"><span>Time remaining</span><b id="tau" style="font-size:20px">—</b></div>
+  <div class="row"><span>Yes bid / ask</span><b id="quote">—</b></div><div class="row"><span>Volume / liquidity</span><b id="vol">—</b></div>
+  <div class="row"><span>Current candle (1m)</span><b id="candle">—</b></div>
+  <div class="note">Settles on a 60-second average of the CF Benchmarks index; our price is a Coinbase/Kraken proxy.</div></div>
+
+ <div class="p"><h2>MODEL ESTIMATE (not a market price)</h2>
+  <div style="display:flex;justify-content:space-between"><div><div class="k">P(UP)</div><div class="big up" id="pu">—</div></div><div style="text-align:right"><div class="k">P(DOWN)</div><div class="big dn" id="pd">—</div></div></div>
+  <div class="bar2"><i id="pbar" style="width:50%"></i><b id="pmk" style="left:50%;display:none"></b></div>
+  <div class="k" id="pmt">white tick = market-implied UP probability</div>
+  <div class="row"><span>Reliability of estimate</span><b id="conf">—</b></div><div class="row"><span>Risk grade</span><b id="grade">—</b></div>
+  <div class="row"><span>Edge if buying UP / DOWN (after fees)</span><b id="edge">—</b></div>
+  <div class="note">Reliability is how trustworthy the estimate is (data, volatility, indicator agreement). It is not a probability of winning.</div></div>
+
+ <div class="p"><h2>MARKET STATUS</h2><div class="st NO" id="status">—</div><ul id="reasons"></ul><div id="trade" class="note"></div></div>
+</div>
+
+<div class="grid">
+ <div class="p"><h2>PRICE (last 90 minutes) vs STRIKE</h2><svg id="chart" viewBox="0 0 600 180"></svg></div>
+ <div class="p"><h2>SHORT-TERM INDICATORS</h2><table id="ind"></table></div>
+ <div class="p"><h2>SHORT vs LONG-TERM TREND</h2><table id="trend"></table><div class="row"><span>Agreement</span><b id="agree">—</b></div></div>
+</div>
+
+<div class="grid">
+ <div class="p"><h2>PAPER TRADING (hypothetical, no real orders)</h2><div id="pstats" class="k">No settled markets yet.</div>
+  <div style="overflow-x:auto"><table><thead><tr><th>Market</th><th>Grade</th><th>Side</th><th>Entry</th><th>P(UP)</th><th>Result</th><th>P&amp;L</th><th>Src</th></tr></thead><tbody id="recent"></tbody></table></div></div>
+ <div class="p"><h2>CALIBRATION (predicted vs actual UP rate)</h2><svg id="cal" viewBox="0 0 300 200"></svg><div class="note" id="calnote"></div></div>
+ <div class="p"><h2>DATA FEEDS (source · age)</h2><div id="health"></div><div class="note" id="disc"></div></div>
+</div>
+<div class="grid"><div class="p"><h2>MANUAL KALSHI INPUTS (optional)</h2>
+<label>Kalshi series<input id="series" value="KXBTC15M"></label>
+<label>Strike override ($)<input id="oStrike" type="number" step="0.01" placeholder="auto"></label>
+<label>UP ask ($, e.g. 0.55)<input id="oAsk" type="number" step="0.01" placeholder="auto"></label>
+<label>UP bid ($, e.g. 0.52)<input id="oBid" type="number" step="0.01" placeholder="auto"></label>
+<div class="note">If Kalshi blocks browser requests, copy the strike and the Yes bid/ask from the Kalshi app and type them here. They are used for the edge calculation.</div></div></div>
+</main>
+<script>
+const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const f=(x,d=2)=>x==null?'n/a':(+x).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}),pc=x=>x==null?'n/a':(x*100).toFixed(1)+'%',cl=x=>x>0?'up':x<0?'dn':'';
+let last=0;
+function render(a){
+ last=Date.now();$('ts').textContent='server time '+new Date(a.ts*1000).toLocaleTimeString()+' · received '+new Date().toLocaleTimeString();
+ const m=a.market||{};$('tkr').textContent=m.ticker||'none';$('K').textContent=m.strike?'$'+f(m.strike):'n/a';
+ $('quote').textContent=(m.yes_bid!=null?m.yes_bid.toFixed(2):'n/a')+' / '+(m.yes_ask!=null?m.yes_ask.toFixed(2):'n/a');$('vol').textContent=(m.volume??'n/a')+' / '+(m.liquidity??'n/a');
+ const c=a.candle;$('candle').textContent=c?`O ${f(c.o,0)} H ${f(c.h,0)} L ${f(c.l,0)} C ${f(c.c,0)}`:'n/a';
+ $('health').innerHTML=Object.entries(a.health||{}).map(([k,v])=>`<div class="row"><span><span class="dot ${v.age==null?'':v.age<10||k.startsWith('candles')&&v.age<4000?'ok':'w'}"></span>${k}</span><span class="k">${v.age==null?'never received':v.age.toFixed(1)+'s ago'}${v.error?' · '+esc(v.error):''}</span></div>`).join('')+Object.entries(a.sources||{}).map(([k,v])=>`<div class="k">${esc(k)}: ${esc(v)}</div>`).join('');
+ $('disc').textContent=a.disclaimer||'';
+ const al=$('alert');
+ if(!a.valid){al.style.display='block';al.textContent='No estimate: '+(a.reasons||[]).join(' ');['spot','pu','pd'].forEach(i=>{if(!a.spot)$(i).textContent='—'});$('status').textContent='HIGH UNCERTAINTY';$('status').className='st HIGH';$('reasons').innerHTML=(a.reasons||[]).map(r=>`<li>${esc(r)}</li>`).join('');return}
+ al.style.display=(a.warnings&&a.warnings.length)?'block':'none';al.textContent=(a.warnings||[]).join(' ');
+ $('spot').textContent='$'+f(a.spot);$('chg').innerHTML=Object.entries(a.changes||{}).map(([k,v])=>`${k} <span class="${cl(v.pct)}">${v.pct>=0?'+':''}${v.pct.toFixed(3)}%</span>`).join(' · ');
+ $('dist').innerHTML=`<span class="${cl(a.dist)}">${a.dist>=0?'+':'−'}$${f(Math.abs(a.dist))}</span>`;
+ const t=Math.max(0,a.tau);$('tau').textContent=Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
+ $('pu').textContent=pc(a.p_up);$('pd').textContent=pc(a.p_down);$('pbar').style.width=pc(a.p_up);
+ if(a.p_mkt!=null){$('pmk').style.display='';$('pmk').style.left=pc(a.p_mkt)}else $('pmk').style.display='none';
+ $('conf').textContent=a.confidence;$('grade').textContent=a.grade.letter+' ('+a.grade.pts+' risk pts)';
+ $('edge').textContent=['UP','DOWN'].map(s=>a.sides[s]?((a.sides[s].edge*100).toFixed(1)+'¢'):'n/a').join(' / ');
+ const k=a.status.split(' ')[0];$('status').textContent=a.status;$('status').className='st '+k;
+ $('reasons').innerHTML=a.reasons.map(r=>`<li>${esc(r)}</li>`).join('')+a.grade.factors.filter(x=>x.pts).map(x=>`<li class="un">risk +${x.pts}: ${esc(x.why)}</li>`).join('');
+ $('trade').textContent=a.trade?`Paper trade eligible: ${a.trade.side} at ${a.trade.price.toFixed(2)}, edge ${(a.trade.edge*100).toFixed(1)}¢ after fees. Recorded once at ~7 min left.`:'No paper trade: needs a bias, medium/high reliability, grade A/B and a fee-adjusted edge.';
+ const I=a.indicators;$('ind').innerHTML=Object.entries(I.components).map(([k,v])=>`<tr><td>${k}</td><td class="${cl(v)}">${v>=0?'+':''}${v.toFixed(2)}</td></tr>`).join('')+
+  `<tr><td>RSI(14)</td><td>${I.rsi==null?'n/a':I.rsi.toFixed(1)}</td></tr><tr><td>MACD hist</td><td>${I.macd?I.macd[2].toFixed(2):'n/a'}</td></tr><tr><td>Bollinger %B</td><td>${I.bollinger?I.bollinger[3].toFixed(2):'n/a'}</td></tr><tr><td>Indicator agreement</td><td>${(I.agreement*100).toFixed(0)}%</td></tr><tr><td>Volatility</td><td>${(a.sig_min*100).toFixed(3)}%/min (${a.vol_ratio.toFixed(2)}x norm)</td></tr>`;
+ $('trend').innerHTML=Object.entries(a.trends).map(([k,v])=>`<tr><td>${k}</td><td class="${v==null?'':cl(v)}">${v==null?'n/a':(v>=0?'+':'')+v.toFixed(2)+(v>.15?' up':v<-.15?' down':' flat')}</td></tr>`).join('');
+ $('agree').innerHTML=`<span class="${a.trend_agreement==='CONFLICT'?'un':''}">${a.trend_agreement}</span>`;
+ // chart
+ const ch=a.chart||[],K=a.strike;if(ch.length>2){const lo=Math.min(...ch,K),hi=Math.max(...ch,K),pd=(hi-lo)*.1||5,X=i=>10+i/(ch.length-1)*580,Y=v=>170-(v-lo+pd)/(hi-lo+2*pd)*160;
+  $('chart').innerHTML=`<line x1="10" x2="590" y1="${Y(K)}" y2="${Y(K)}" stroke="var(--y)" stroke-dasharray="5 4"/><text x="12" y="${Y(K)-4}" fill="var(--y)" font-size="11">strike ${f(K,0)}</text><path d="${ch.map((v,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1)).join('')}" fill="none" stroke="${a.spot>=K?'var(--g)':'var(--r)'}" stroke-width="2"/>`}
+}
+function renderPaper(a){const P=a.paper||{};
+ $('recent').innerHTML=(a.recent||[]).map(r=>`<tr><td>${esc(r.ticker.slice(-12))}</td><td>${r.grade}</td><td>${r.side||'—'}</td><td>${r.entry?r.entry.toFixed(2):'—'}</td><td>${pc(r.p_up)}</td><td>${r.outcome==null?'pending':r.outcome?'UP':'DOWN'}</td><td class="${cl(r.pnl)}">${r.pnl==null?'':f(r.pnl)}</td><td>${r.source||''}</td></tr>`).join('');
+ if(P.n){const T=P.trades;$('pstats').innerHTML=`${P.n} settled markets · Brier ${P.brier.toFixed(4)} (coin flip ${P.brier_coin.toFixed(4)}) · lean accuracy ${pc(P.lean_accuracy)}<br>Paper trades ${T.n} · win rate ${T.n?pc(T.wins/T.n):'n/a'} · P&L $${f(T.pnl)} · ROI ${T.roi==null?'n/a':(T.roi*100).toFixed(1)+'%'}<br>By confidence: ${esc(JSON.stringify(P.by_confidence))}<br>By volatility: ${esc(JSON.stringify(P.by_volatility))}<br>By grade: ${esc(JSON.stringify(P.by_grade))}`;
+  const cal=P.calibration||[];$('cal').innerHTML=`<line x1="20" y1="180" x2="280" y2="20" stroke="var(--l)"/>`+cal.map(c=>`<circle cx="${20+c.pred*260}" cy="${180-c.actual*160}" r="${3+Math.min(8,c.n/20)}" fill="var(--y)"/>`).join('');
+  $('calnote').textContent='On the diagonal = well calibrated. Small samples are noisy. Backtested/paper results do not prove future accuracy.'}}
+let timer=setInterval(()=>{const s=(Date.now()-last)/1000;if(last&&s>5){$('alert').style.display='block';$('alert').textContent=`Connection to server lost or data stale (${s.toFixed(0)}s since last update). Do not rely on the numbers shown.`}},1000);
+/* ================= STANDALONE MODE: full model runs in the browser (port of engine.py) ================= */
+const W=900,AV=60;
+const D={max_age:5,w_obi:.10,w_flow:.10,w_ind:.05,tilt_cap:.25,blend:.30,min_bias:.06,min_edge:.03,min_calib:60,decision_tau:420,contracts:10};
+const ncdf=x=>{const s=x<0?-1:1;x=Math.abs(x)/Math.SQRT2;const t=1/(1+.3275911*x);return .5*(1+s*(1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-.284496736)*t+.254829592)*t*Math.exp(-x*x)))};
+const clip=(x,a,b)=>Math.max(a,Math.min(b,x)),sigm=x=>1/(1+Math.exp(-clip(x,-30,30))),logit=p=>{p=clip(p,1e-4,1-1e-4);return Math.log(p/(1-p))};
+const lst=a=>a[a.length-1],mean=a=>a.reduce((s,x)=>s+x,0)/a.length,median=a=>{a=[...a].sort((x,y)=>x-y);const n=a.length;return n%2?a[(n-1)/2]:(a[n/2-1]+a[n/2])/2};
+function emaS(v,n){const k=2/(n+1),o=[v[0]];for(let i=1;i<v.length;i++)o.push(o[i-1]+k*(v[i]-o[i-1]));return o}
+function rsi(c,n=14){if(c.length<n+1)return null;let g=0,l=0;for(let i=1;i<=n;i++){const d=c[i]-c[i-1];g+=Math.max(d,0);l+=Math.max(-d,0)}g/=n;l/=n;
+ for(let i=n+1;i<c.length;i++){const d=c[i]-c[i-1];g=(g*(n-1)+Math.max(d,0))/n;l=(l*(n-1)+Math.max(-d,0))/n}return l===0?100:100-100/(1+g/l)}
+function macd(c){if(c.length<35)return null;const a=emaS(c,12),b=emaS(c,26),m=a.map((x,i)=>x-b[i]),s=emaS(m,9);return[lst(m),lst(s),lst(m)-lst(s)]}
+function boll(c,n=20,k=2){if(c.length<n)return null;const w=c.slice(-n),mu=mean(w),sd=Math.sqrt(mean(w.map(x=>(x-mu)**2)));return sd===0?[mu,mu,mu,.5]:[mu,mu+k*sd,mu-k*sd,(lst(c)-(mu-k*sd))/(2*k*sd)]}
+function vols(c){c=c.slice(-241);const r=[];for(let i=1;i<c.length;i++)r.push(Math.log(c[i]/c[i-1]));if(r.length<20)return null;
+ let ew=mean(r.slice(0,20).map(x=>x*x));r.forEach(x=>ew=.94*ew+.06*x*x);const lg=mean(r.map(x=>x*x));return{sig:Math.sqrt(Math.max(.5*ew+.5*lg,.0003**2)/60),ratio:lg?Math.sqrt(ew/lg):1}}
+const momZ=(c,m,s)=>c.length<=m?null:Math.log(lst(c)/c[c.length-1-m])/(s*Math.sqrt(60*m));
+function trendScore(c,n=20){if(c.length<n+2)return null;const e=lst(emaS(c,n)),w=c.slice(-n),mu=mean(w),sd=Math.sqrt(mean(w.map(x=>(x-mu)**2)))||1e-9;return clip((lst(c)-e)/sd/2,-1,1)}
+const agg=(c,k)=>{const o=[];for(let i=k-1;i<c.length;i+=k)o.push(c[i]);return o};
+const MIX=[[.75,.25],[1,.5],[1.35,.25]];
+function probUp(S,K,tau,sig,tilt,known,basis=7e-5){if(tau<=0)return S>=K?1:0;let m,bv;
+ if(tau>=AV){m=S;bv=sig*sig*(tau-2*AV/3)}else{const A=known??S,f=tau/AV;m=(1-f)*A+f*S;bv=sig*sig*tau**3/(3*AV*AV)}
+ const x=Math.log(m/K);let p=0;MIX.forEach(([mu,w])=>p+=w*ncdf(x/Math.sqrt(bv*mu*mu+basis*basis)+tilt));return clip(p,.0005,.9995)}
+const fee=(p,n=1)=>Math.ceil(.07*n*p*(1-p)*100-1e-9)/100;
+function fitPlatt(pairs){let a=1,b=0;for(let it=0;it<40;it++){let ga=0,gb=0,haa=0,hab=0,hbb=0;
+ for(const[p,y]of pairs){const x=logit(p),q=sigm(a*x+b),r=q*(1-q)+1e-9;ga+=(q-y)*x;gb+=q-y;haa+=r*x*x;hab+=r*x;hbb+=r}
+ ga+=(a-1);haa+=1;hbb+=.1;gb+=.1*b;const det=haa*hbb-hab*hab;if(Math.abs(det)<1e-12)break;const da=(hbb*ga-hab*gb)/det,db=(haa*gb-hab*ga)/det;a-=da;b-=db;if(Math.abs(da)+Math.abs(db)<1e-7)break}
+ return[clip(a,.2,2),clip(b,-1,1)]}
+function gradeIt(conf,tau,ratio,volMin,venues,age,mk,approx,pDec){const f=[],add=(p,w)=>f.push({pts:p,why:w});
+ add(conf>=.8?0:conf>=.65?1:2,`conviction ${(conf*100).toFixed(0)}%`);add(tau<20?2:tau>600?1:0,`${tau.toFixed(0)}s left`);
+ add(ratio>1.5?2:ratio>1.2?1:0,`vol ${ratio.toFixed(2)}x its 4h norm`);add(volMin>.0012?1:0,`vol ${(volMin*100).toFixed(2)}%/min`);
+ const ps=Object.values(venues).map(v=>v.price);if(ps.length<2)add(1,'single venue');else{const d=Math.abs(ps[0]-ps[1])/((ps[0]+ps[1])/2);add(d>.0008?2:d>.0003?1:0,`venues ${(d*100).toFixed(3)}% apart`)}
+ add(age>5?2:0,`feed age ${age.toFixed(1)}s`);add(mk.yes_ask!=null?0:1,'Kalshi quotes '+(mk.yes_ask!=null?'live':'missing'));
+ add(approx?1:0,approx?'strike approximated from Coinbase/Kraken':'strike from market');
+ add(mk.yes_ask!=null&&mk.yes_bid!=null&&mk.yes_ask-mk.yes_bid>.06?1:0,'spread');add(mk.p_mkt!=null&&Math.abs(pDec-mk.p_mkt)>.15?1:0,'model vs market gap');
+ const pts=f.reduce((s,x)=>s+x.pts,0);return{pts,letter:pts<=2?'A':pts<=5?'B':'C',factors:f}}
+function analyze(c,P,calib){const out={ts:c.now,status:'HIGH UNCERTAINTY',reasons:[],warnings:[],valid:false,trade:null};
+ let mk=c.market||{};const fresh={};for(const[k,v]of Object.entries(c.venues))if(v.age<=P.max_age)fresh[k]=v;
+ if(!Object.keys(fresh).length){out.reasons.push('No fresh price feed. No estimate is produced.');return out}
+ if(Object.keys(fresh).length<2)out.warnings.push('Only one fresh price venue.');
+ const vs=c.c1m.length>60?vols(c.c1m):null;if(!vs){out.reasons.push('Not enough 1-minute history yet (loading candles).');return out}
+ if(mk.close_ts==null||mk.strike==null){out.reasons.push('Strike unavailable yet. No estimate is produced.');return out}
+ const S=median(Object.values(fresh).map(v=>v.price)),K=mk.strike,tau=mk.close_ts-c.now;if(tau<=0){out.reasons.push('Market expired; waiting for the next one.');return out}
+ const sig=vs.sig,ratio=vs.ratio,c1=c.c1m,comp={};
+ for(const m of[1,5,15]){const z=momZ(c1.concat([S]),m,sig);if(z!=null)comp['mom'+m+'m']=Math.tanh(z/2)}
+ const R=rsi(c1),M=macd(c1),B=boll(c1);if(R!=null)comp.rsi=clip((R-50)/30,-1,1);if(M)comp.macd=clip(M[2]/(S*sig*Math.sqrt(60)+1e-9)*2,-1,1);if(B)comp.bollinger=clip((B[3]-.5)*2,-1,1);
+ const vals=Object.values(comp),score=vals.length?mean(vals):0,agreement=vals.length?vals.filter(v=>v*score>0).length/vals.length:0;
+ const tfs={'1h':trendScore(c.c1h),'4h':trendScore(agg(c.c1h,4)),'1d':trendScore(c.c1d),'1w':trendScore(agg(c.c1d,7),8)};
+ const sd=score>.1?1:score<-.1?-1:0,lv=Object.values(tfs).filter(v=>v!=null),lm=lv.length?mean(lv):0,ld=lm>.15?1:lm<-.15?-1:0;
+ out.trend_agreement=sd&&sd===ld?'AGREE':sd&&ld?'CONFLICT':'NEUTRAL';
+ const tilt=clip(P.w_obi*(c.obi||0)+P.w_flow*(c.flow||0)+P.w_ind*score,-P.tilt_cap,P.tilt_cap);
+ const w=c.samples.filter(s=>s[0]>=mk.close_ts-AV).map(s=>s[1]),known=tau<AV&&w.length>=3?mean(w):null;
+ const approx=!!mk.approx,pModel=probUp(S,K,tau,sig,tilt,known,approx?2.5e-4:7e-5);
+ const[ca,cb,cn]=calib,pCal=cn>=P.min_calib?sigm(ca*logit(pModel)+cb):pModel;
+ const ask=mk.yes_ask,bid=mk.yes_bid,pMkt=ask!=null&&bid!=null?(ask+bid)/2:null;mk={...mk,p_mkt:pMkt};
+ const pDec=pMkt!=null?sigm((1-P.blend)*logit(pCal)+P.blend*logit(pMkt)):pCal;
+ const nask=mk.no_ask!=null?mk.no_ask:(bid!=null?1-bid:null),sides={};
+ for(const[nm,pr,q]of[['UP',ask,pDec],['DOWN',nask,1-pDec]])if(pr)sides[nm]={price:pr,edge:q-pr-fee(pr,P.contracts)/P.contracts};
+ const age=Math.max(...Object.values(fresh).map(v=>v.age)),g=gradeIt(Math.max(pDec,1-pDec),tau,ratio,sig*Math.sqrt(60),fresh,age,mk,approx,pDec);
+ const cp=[cn>=P.min_calib,Object.keys(fresh).length>=2,ratio<1.3,agreement>=.6,tau>=30&&tau<=600,mk.yes_ask!=null].filter(Boolean).length,conf=cp>=5?'High':cp>=3?'Medium':'Low';
+ let status=null;const reasons=[];
+ if(ratio>1.5){status='HIGH UNCERTAINTY';reasons.push(`Volatility is ${ratio.toFixed(2)}x its 4-hour norm.`)}
+ if(tau<20){status='HIGH UNCERTAINTY';reasons.push('Under 20 seconds left: index basis and latency dominate.')}
+ const ps=Object.values(fresh).map(v=>v.price);if(ps.length>1&&Math.abs(ps[0]-ps[1])/mean(ps)>.0008){status='HIGH UNCERTAINTY';reasons.push('Price venues disagree by more than 0.08%.')}
+ if(agreement<.5&&vals.length>=4&&Math.abs(pDec-.5)<.15){status='HIGH UNCERTAINTY';reasons.push('Indicators conflict with each other.')}
+ const z=(S-K)/(sig*Math.sqrt(tau)*S);
+ if(approx&&Math.abs(z)<.6){status='HIGH UNCERTAINTY';reasons.push('Strike is estimated (not from Kalshi) and price is too close to it to call.')}
+ if(status==null){if(Math.abs(pDec-.5)<P.min_bias){status='NO CLEAR ADVANTAGE';reasons.push(`Estimated P(UP) ${(pDec*100).toFixed(1)}% is within ${(P.min_bias*100).toFixed(0)}% of a coin flip.`)}
+  else{status=pDec>.5?'UP BIAS':'DOWN BIAS';reasons.push(`BTC $${S.toLocaleString('en-US',{maximumFractionDigits:0})} is ${S-K>=0?'+':'-'}$${Math.abs(S-K).toFixed(0)} vs strike $${K.toLocaleString('en-US',{maximumFractionDigits:0})} (${z>=0?'+':''}${z.toFixed(2)} sigma of the ${tau.toFixed(0)}s left).`)}}
+ if(approx)reasons.push('Strike taken from Coinbase/Kraken at window start; Kalshi uses its own index, so allow a small error.');
+ if(pMkt!=null)reasons.push(`Market implies ${(pMkt*100).toFixed(1)}% UP; blended decision probability ${(pDec*100).toFixed(1)}%.`);else reasons.push('No Kalshi price: enter UP ask/bid below to compute edge.');
+ if(cn<P.min_calib)reasons.push(`Calibrator inactive (${cn}/${P.min_calib} settled forecasts).`);
+ let trade=null;if((status==='UP BIAS'||status==='DOWN BIAS')&&conf!=='Low'&&g.letter!=='C'){const side=status==='UP BIAS'?'UP':'DOWN';if(sides[side]&&sides[side].edge>=P.min_edge)trade={side,...sides[side]};else if(sides[side])reasons.push('Direction has a bias but the price already reflects it (no fee-adjusted edge).')}
+ Object.assign(out,{valid:true,status,reasons,trade,grade:g,confidence:conf,p_up:pDec,p_down:1-pDec,p_model:pModel,p_cal:pCal,p_mkt:pMkt,sides,spot:S,strike:K,tau,dist:S-K,sig_min:sig*Math.sqrt(60),vol_ratio:ratio,tilt,
+  indicators:{rsi:R,macd:M,bollinger:B,components:comp,score,agreement},trends:tfs,venues:Object.fromEntries(Object.entries(fresh).map(([k,v])=>[k,v.price])),feed_age:age,calib_n:cn});return out}
+function stats(rows){const r=rows.filter(x=>x.outcome!=null);if(!r.length)return{n:0};const n=r.length,ys=r.map(x=>x.outcome),ps=r.map(x=>clip(x.p_up,1e-4,1-1e-4));
+ const o={n,brier:mean(ps.map((p,i)=>(p-ys[i])**2)),brier_coin:mean(ys.map(y=>(.5-y)**2)),lean_accuracy:mean(ps.map((p,i)=>(p>=.5)===!!ys[i]?1:0)),base_up:mean(ys)};
+ const t=r.filter(x=>x.side),stake=t.reduce((s,x)=>s+x.entry*x.contracts,0);o.trades={n:t.length,wins:t.filter(x=>x.pnl>0).length,pnl:t.reduce((s,x)=>s+x.pnl,0),roi:stake?t.reduce((s,x)=>s+x.pnl,0)/stake:null};
+ o.calibration=[[0,.2],[.2,.35],[.35,.5],[.5,.65],[.65,.8],[.8,1.0001]].map(([lo,hi])=>{const b=ps.map((p,i)=>[p,ys[i]]).filter(([p])=>p>=lo&&p<hi);return b.length?{lo,n:b.length,pred:mean(b.map(x=>x[0])),actual:mean(b.map(x=>x[1]))}:null}).filter(Boolean);
+ const grp=fn=>{const d={};t.forEach(x=>(d[fn(x)]=d[fn(x)]||[]).push(x));return Object.fromEntries(Object.entries(d).map(([k,v])=>[k,{n:v.length,pnl:+v.reduce((s,z)=>s+z.pnl,0).toFixed(2),win:+(v.filter(z=>z.pnl>0).length/v.length).toFixed(2)}]))};
+ o.by_confidence=grp(x=>x.conf);o.by_volatility=grp(x=>x.vol_ratio>1.2?'high':'normal');o.by_grade=grp(x=>x.grade);return o}
+
+/* ---------- browser data feeds (every value keeps its source + timestamp) ---------- */
+const F={v:{},c1m:[],c1h:[],c1d:[],cmap:{},cur:null,obi:0,trades:[],samples:[],market:null,stamps:{},errors:{},lastSample:0};
+const CB='https://api.exchange.coinbase.com',KAL='https://api.elections.kalshi.com/trade-api/v2',nowS=()=>Date.now()/1000;
+const ok=n=>{F.stamps[n]=nowS();delete F.errors[n]},bad=(n,e)=>{F.errors[n]=String(e.message||e).slice(0,120)};
+function setPx(name,price,src){const t=nowS();F.v[name]={price,ts:t,source:src};if(t-F.lastSample>=1){F.samples.push([t,price]);F.lastSample=t;const cut=t-1900;while(F.samples.length&&F.samples[0][0]<cut)F.samples.shift()}ok(name)}
+async function jget(u,t=6000){const c=new AbortController(),h=setTimeout(()=>c.abort(),t);try{const r=await fetch(u,{signal:c.signal});if(!r.ok)throw new Error('HTTP '+r.status);return await r.json()}finally{clearTimeout(h)}}
+function cbWS(){try{const ws=new WebSocket('wss://ws-feed.exchange.coinbase.com');ws.onopen=()=>ws.send(JSON.stringify({type:'subscribe',product_ids:['BTC-USD'],channels:['ticker']}));
+ ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.type==='ticker'&&m.price){setPx('coinbase',+m.price,'Coinbase Exchange WebSocket');const t=nowS();F.trades.push([t,m.side==='buy'?1:-1,+m.last_size||0]);while(F.trades.length&&F.trades[0][0]<t-120)F.trades.shift()}};
+ ws.onclose=ws.onerror=()=>{bad('coinbase','websocket closed; REST fallback active');setTimeout(cbWS,4000)}}catch(e){bad('coinbase',e);setTimeout(cbWS,8000)}}
+async function cbREST(){if(F.v.coinbase&&nowS()-F.v.coinbase.ts<4)return;try{setPx('coinbase',+(await jget(CB+'/products/BTC-USD/ticker')).price,'Coinbase REST ticker (fallback)')}catch(e){bad('coinbase',e)}}
+async function kraken(){try{const o=Object.values((await jget('https://api.kraken.com/0/public/Ticker?pair=XBTUSD')).result)[0];setPx('kraken',+o.c[0],'Kraken REST ticker')}catch(e){bad('kraken',e)}}
+async function candles(g,n){const now=Math.floor(nowS()),iso=t=>new Date(t*1000).toISOString();const r=await jget(`${CB}/products/BTC-USD/candles?granularity=${g}&start=${iso(now-g*n)}&end=${iso(now)}`,10000);r.sort((a,b)=>a[0]-b[0]);return r}
+let t1h=0,t1d=0;
+async function candleLoop(){try{const r=await candles(60,250),cur=Math.floor(nowS()/60)*60;F.c1m=r.filter(x=>x[0]<cur).map(x=>x[4]);F.cmap={};r.forEach(x=>F.cmap[x[0]]={o:x[3]});const c=r.find(x=>x[0]===cur);F.cur=c?{o:c[3],h:c[2],l:c[1],c:c[4]}:null;ok('candles_1m');
+ if(nowS()-t1h>600){F.c1h=(await candles(3600,200)).map(x=>x[4]);t1h=nowS();ok('candles_1h')}
+ if(nowS()-t1d>3600){F.c1d=(await candles(86400,200)).map(x=>x[4]);t1d=nowS();ok('candles_1d')}}catch(e){bad('candles',e)}}
+async function book(){try{const b=await jget(CB+'/products/BTC-USD/book?level=2'),bi=b.bids.map(x=>[+x[0],+x[1]]),as=b.asks.map(x=>[+x[0],+x[1]]),mid=(bi[0][0]+as[0][0])/2;
+ const B=bi.filter(x=>x[0]>=mid*.999).reduce((s,x)=>s+x[1],0),A=as.filter(x=>x[0]<=mid*1.001).reduce((s,x)=>s+x[1],0);F.obi=A+B?(B-A)/(A+B):0;ok('orderbook')}catch(e){bad('orderbook',e)}}
+const dol=(m,k)=>{let v=m[k+'_dollars'];if(v==null)v=m[k];if(v==null)return null;v=+v;return v>1?v/100:v};
+async function kalshi(){try{const d=await jget(KAL+'/markets?status=open&limit=20&series_ticker='+encodeURIComponent($('series').value||'KXBTC15M')),n=Date.now();
+ const ms=(d.markets||[]).filter(m=>Date.parse(m.close_time)>n);if(!ms.length)throw new Error('no open market');const m=ms.sort((a,b)=>Date.parse(a.close_time)-Date.parse(b.close_time))[0];
+ F.market={ticker:m.ticker,close_ts:Date.parse(m.close_time)/1000,strike:m.floor_strike!=null?+m.floor_strike:null,yes_ask:dol(m,'yes_ask'),yes_bid:dol(m,'yes_bid'),no_ask:dol(m,'no_ask'),volume:m.volume_fp??m.volume,liquidity:m.liquidity_dollars??m.liquidity};F.errors.kalshi_note=null;ok('kalshi')}
+ catch(e){bad('kalshi',e);F.market=null}}
+const flow=()=>{const t=nowS()-60,a=F.trades.filter(x=>x[0]>=t),b=a.filter(x=>x[1]>0).reduce((s,x)=>s+x[2],0),s=a.filter(x=>x[1]<0).reduce((q,x)=>q+x[2],0);return b+s?(b-s)/(b+s):0};
+
+/* ---------- market resolution ---------- */
+const num=id=>{const v=parseFloat($(id).value);return isFinite(v)?v:null};
+function currentMarket(){const now=nowS();let m=F.market;
+ if(!m||m.close_ts<=now){const close=Math.ceil((now+1)/W)*W;m={ticker:'KXBTC15M (estimated window)',close_ts:close,strike:null,yes_ask:null,yes_bid:null,no_ask:null,volume:null,liquidity:null,approx:true}}
+ const oS=num('oStrike');let strike=oS??m.strike,approx=!!m.approx&&oS==null;
+ if(strike==null){const op=m.close_ts-W,c=F.cmap[op-op%60];strike=c?c.o:null;approx=true}
+ return{...m,strike,approx,yes_ask:num('oAsk')??m.yes_ask,yes_bid:num('oBid')??m.yes_bid}}
+
+/* ---------- paper ledger (browser storage; only grows while this page is open) ---------- */
+let ROWS=[];try{ROWS=JSON.parse(localStorage.getItem('btc15rows')||'[]')}catch(e){}
+const save=()=>{try{localStorage.setItem('btc15rows',JSON.stringify(ROWS.slice(0,600)))}catch(e){}};
+let CAL=[1,0,0],lastCal=0;
+function record(a,m){if(!a.valid||!(a.tau>60&&a.tau<=D.decision_tau)||ROWS.some(r=>r.ticker===m.ticker&&r.close_ts===m.close_ts))return;
+ const t=a.trade;ROWS.unshift({ticker:m.ticker,close_ts:m.close_ts,strike:a.strike,p_model:a.p_model,p_up:a.p_up,side:t?t.side:null,entry:t?t.price:null,fee:t?fee(t.price,D.contracts):null,contracts:D.contracts,grade:a.grade.letter,conf:a.confidence,vol_ratio:a.vol_ratio,outcome:null,pnl:null,source:null});save()}
+const tryK={};
+async function settleLoop(){const now=nowS();for(const r of ROWS){if(r.outcome!=null||now<r.close_ts+20)continue;let res=null,src=null;
+  if(!r.ticker.includes('estimated')&&(tryK[r.ticker]||0)<now-10){tryK[r.ticker]=now;try{const x=(await jget(KAL+'/markets/'+r.ticker)).market.result;if(x==='yes'||x==='no'){res=x==='yes'?1:0;src='kalshi'}}catch(e){}}
+  if(res==null&&now>r.close_ts+60){const w=F.samples.filter(s=>s[0]>=r.close_ts-60&&s[0]<=r.close_ts+2).map(s=>s[1]);if(w.length>=5){res=mean(w)>=r.strike?1:0;src='proxy'}}
+  if(res!=null){r.outcome=res;r.source=src;r.pnl=0;if(r.side){const win=(r.side==='UP')===!!res;r.pnl=+(r.contracts*(win?1-r.entry:-r.entry)-r.fee).toFixed(4)}save()}}
+ ROWS=ROWS.filter(r=>r.outcome!=null||now<r.close_ts+1800);
+ if(now-lastCal>60){lastCal=now;const s=ROWS.filter(r=>r.outcome!=null);if(s.length>=D.min_calib){const[a,b]=fitPlatt(s.slice(0,500).map(r=>[r.p_model,r.outcome]));CAL=[a,b,Math.min(s.length,500)]}}}
+
+/* ---------- snapshot in the same shape the server used to send ---------- */
+function snapshot(){const now=nowS(),m=currentMarket();
+ const ctx={now,venues:Object.fromEntries(Object.entries(F.v).map(([k,v])=>[k,{price:v.price,age:now-v.ts,source:v.source}])),c1m:F.c1m,c1h:F.c1h,c1d:F.c1d,market:m,obi:F.obi,flow:flow(),samples:F.samples};
+ const a=analyze(ctx,D,CAL);record(a,m);const spot=a.spot||null,ch={};
+ if(spot)for(const k of[1,5,15,30,60])if(F.c1m.length>k)ch[k+'m']={abs:spot-F.c1m[F.c1m.length-k],pct:(spot/F.c1m[F.c1m.length-k]-1)*100};
+ const names=['coinbase','kraken','kalshi','candles_1m','candles_1h','candles_1d','orderbook'];
+ const health=Object.fromEntries(names.map(n=>[n,{age:F.stamps[n]!=null?now-F.stamps[n]:null,error:F.errors[n.split('_')[0]]}]));
+ const warn=[...(a.warnings||[])];if(F.errors.kalshi)warn.push('Kalshi data is not reachable from this browser ('+F.errors.kalshi+'). Using the quarter-hour window; type the Kalshi UP ask/bid below to get an edge.');
+ Object.assign(a,{market:m,health,changes:ch,candle:F.cur,chart:F.c1m.slice(-90),sources:Object.fromEntries(Object.entries(F.v).map(([k,v])=>[k,v.source])),
+  paper:stats(ROWS),recent:ROWS.slice(0,15),warnings:warn,disclaimer:'Model estimates, not Kalshi prices. Paper trades are hypothetical and only recorded while this page is open. Backtests do not prove future accuracy. Not financial advice.'});return a}
+function tick(){try{const a=snapshot();render(a);renderPaper(a)}catch(e){$('ts').textContent='page error: '+e.message}}
+window.onerror=m=>{$('ts').textContent='page error: '+m};
+cbWS();setInterval(cbREST,2000);cbREST();kraken();setInterval(kraken,2000);candleLoop();setInterval(candleLoop,20000);book();setInterval(book,5000);kalshi();setInterval(kalshi,3000);setInterval(settleLoop,5000);setInterval(tick,1000);tick();
+
+</script></body></html>
